@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>نظام إدارة حاويات النفايات | بلدية قناريت - لبنان</title>
+
+  <!-- خط القاهرة العربي -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            cairo: ['Cairo', 'sans-serif'],
+          },
+          colors: {
+            muni: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              600: '#059669',
+              700: '#047857',
+              800: '#065f46',
+              900: '#064e3b',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- أيقونات Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    html, body {
+      font-family: 'Cairo', sans-serif;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #f8fafc;
+    }
+
+    /* تخصيص الخريطة */
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .adding-mode #map {
+      cursor: crosshair !important;
+    }
+
+    /* تخصيص نافذة التفاصيل المنبثقة داخل الخريطة */
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px;
+      padding: 0;
+      overflow: hidden;
+      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      font-family: 'Cairo', sans-serif;
+      direction: rtl;
+      text-align: right;
+    }
+    .leaflet-popup-content {
+      margin: 0;
+      min-width: 245px;
+    }
+    .leaflet-container a.leaflet-popup-close-button {
+      left: 10px;
+      right: auto;
+      top: 10px;
+      color: #64748b;
+      background: rgba(255, 255, 255, 0.9);
+      border-radius: 9999px;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      padding: 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* دبابيس الحاويات المخصصة */
+    .custom-marker {
+      background: transparent;
+      border: none;
+    }
+    .marker-pin {
+      width: 36px;
+      height: 36px;
+      border-radius: 50% 50% 50% 0;
+      transform: rotate(-45deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s ease;
+    }
+    .marker-pin:hover {
+      transform: rotate(-45deg) scale(1.12);
+    }
+    .marker-pin i {
+      transform: rotate(45deg);
+      color: #ffffff;
+      font-size: 14px;
+    }
+
+    /* شريط التمرير */
+    .nice-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .nice-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    .nice-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 10px;
+    }
+    .nice-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* حركة ناعمة للتنبيهات */
+    @keyframes slideDown {
+      from { transform: translate(-50%, -20px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-anim {
+      animation: slideDown 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen text-slate-800 select-none">
+
+  <!-- الشريط العلوي -->
+  <header class="bg-muni-900 text-white shadow-md z-30 flex items-center justify-between px-3 sm:px-5 py-2.5 shrink-0">
+    <div class="flex items-center gap-3">
+      <button id="toggleSidebarBtn" title="إظهار أو إخفاء القائمة" class="lg:hidden w-10 h-10 rounded-xl bg-muni-800 hover:bg-muni-700 flex items-center justify-center transition">
+        <i class="fa-solid fa-bars text-lg"></i>
+      </button>
+      <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-dumpster text-emerald-300 text-lg"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-base sm:text-lg leading-tight">بلدية قناريت - لبنان</h1>
+        <p class="text-[11px] sm:text-xs text-emerald-200 leading-tight">نظام إدارة حاويات النفايات | قضاء صيدا</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- مؤشر المزامنة السحابية -->
+      <div id="syncBadge" class="hidden sm:flex items-center gap-2 bg-muni-800/80 border border-emerald-500/30 px-3 py-1.5 rounded-full text-xs">
+        <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+        <span id="syncText">جاري الاتصال بالسحابة...</span>
+      </div>
+
+      <!-- زر تصدير CSV -->
+      <button id="exportCsvBtn" title="تصدير قائمة الحاويات كملف CSV" class="hidden sm:flex items-center gap-1.5 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition active:scale-95">
+        <i class="fa-solid fa-file-csv text-emerald-300"></i>
+        <span>تصدير CSV</span>
+      </button>
+
+      <!-- زر تحديد الموقع وإضافة حاوية GPS -->
+      <button id="gpsAddBtn" class="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-muni-900 font-bold text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-xl shadow transition active:scale-95">
+        <i class="fa-solid fa-location-crosshairs"></i>
+        <span>موقعي GPS</span>
+      </button>
+
+      <!-- زر إضافة بالضغط على الخريطة -->
+      <button id="mapAddModeBtn" class="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-xs sm:text-sm px-3 sm:px-4 py-2 rounded-xl transition active:scale-95">
+        <i class="fa-solid fa-map-pin"></i>
+        <span class="hidden sm:inline">إضافة على الخريطة</span>
+        <span class="sm:hidden">إضافة</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- المحتوى الرئيسي: لوحة جانبية + خريطة -->
+  <div class="relative flex flex-1 overflow-hidden">
+
+    <!-- خلفية مظللة للقائمة على الهاتف -->
+    <div id="sidebarOverlay" class="fixed inset-0 bg-slate-900/40 z-20 hidden lg:hidden backdrop-blur-[1px]"></div>
+
+    <!-- اللوحة الجانبية (الإحصائيات، البحث، التصفية، قائمة الحاويات) -->
+    <aside id="sidebar" class="fixed lg:static top-0 right-0 h-full w-[88vw] max-w-[380px] lg:w-[360px] bg-white border-l border-slate-200 shadow-xl lg:shadow-none z-30 flex flex-col transform translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out">
+
+      <!-- رأس اللوحة للهاتف فقط -->
+      <div class="flex lg:hidden items-center justify-between px-4 py-3 border-b border-slate-100 bg-slate-50">
+        <span class="font-bold text-slate-800 flex items-center gap-2">
+          <i class="fa-solid fa-list-ul text-muni-700"></i>
+          لوحة التحكم والقائمة
+        </span>
+        <button id="closeSidebarBtn" class="w-9 h-9 rounded-lg bg-slate-200/70 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- بطاقات الإحصائيات السريعة -->
+      <div class="p-3.5 border-b border-slate-100 bg-slate-50/70 shrink-0">
+        <div class="grid grid-cols-4 gap-2 text-center">
+          <div class="bg-white rounded-xl p-2 border border-slate-200/80 shadow-sm">
+            <div id="kpiTotal" class="text-lg font-extrabold text-muni-800 leading-none">0</div>
+            <div class="text-[11px] font-semibold text-slate-500 mt-1">الإجمالي</div>
+          </div>
+          <div class="bg-white rounded-xl p-2 border border-emerald-200 shadow-sm">
+            <div id="kpiGood" class="text-lg font-extrabold text-emerald-600 leading-none">0</div>
+            <div class="text-[11px] font-semibold text-emerald-700 mt-1">ممتازة</div>
+          </div>
+          <div class="bg-white rounded-xl p-2 border border-amber-200 shadow-sm">
+            <div id="kpiMaint" class="text-lg font-extrabold text-amber-500 leading-none">0</div>
+            <div class="text-[11px] font-semibold text-amber-700 mt-1">صيانة</div>
+          </div>
+          <div class="bg-white rounded-xl p-2 border border-rose-200 shadow-sm">
+            <div id="kpiFull" class="text-lg font-extrabold text-rose-600 leading-none">0</div>
+            <div class="text-[11px] font-semibold text-rose-700 mt-1">ممتلئة</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- البحث والتصفية -->
+      <div class="p-3.5 border-b border-slate-100 space-y-2.5 shrink-0">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input id="searchInput" type="text" placeholder="ابحث برقم الحاوية أو الشارع/النقطة الدالة..." class="w-full pr-9 pl-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600 transition" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="zoneFilter" class="w-full px-2.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30">
+            <option value="ALL">جميع الأحياء/المناطق</option>
+          </select>
+          <select id="statusFilter" class="w-full px-2.5 py-2 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30">
+            <option value="ALL">جميع الحالات</option>
+            <option value="ممتازة">ممتازة (أخضر)</option>
+            <option value="بحاجة لصيانة">بحاجة لصيانة (برتقالي)</option>
+            <option value="ممتلئة">ممتلئة (أحمر)</option>
+            <option value="خارج الخدمة">خارج الخدمة (رمادي)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- قائمة الحاويات -->
+      <div class="flex items-center justify-between px-4 py-2 bg-white border-b border-slate-100 shrink-0">
+        <span class="text-xs font-bold text-slate-600">قائمة الحاويات المسجلة</span>
+        <div class="flex items-center gap-2">
+          <button id="exportCsvMobileBtn" class="sm:hidden text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full flex items-center gap-1">
+            <i class="fa-solid fa-file-csv text-muni-700"></i> CSV
+          </button>
+          <span id="filteredCount" class="text-[11px] font-bold bg-muni-50 text-muni-700 px-2 py-0.5 rounded-full">0 نتيجة</span>
+        </div>
+      </div>
+      <div id="containersList" class="flex-1 overflow-y-auto nice-scroll p-3 space-y-2.5 bg-slate-50/40">
+        <div class="text-center py-10 text-slate-400 text-sm">
+          <i class="fa-solid fa-spinner fa-spin text-2xl mb-2 text-muni-600"></i>
+          <p>جاري تحميل بيانات الحاويات...</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- منطقة الخريطة التفاعلية -->
+    <main class="relative flex-1 h-full">
+      <div id="map"></div>
+
+      <!-- شريط تعليمات يظهر فقط عند تفعيل وضع الإضافة بالضغط على الخريطة -->
+      <div id="addModeBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[400] bg-muni-900/95 text-white px-4 py-2.5 rounded-2xl shadow-xl border border-emerald-400/40 flex items-center gap-3 w-[92%] max-w-md justify-between">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+          <i class="fa-solid fa-hand-pointer text-emerald-300 text-base animate-bounce"></i>
+          <span>اضغط في أي شارع على الخريطة لتثبيت الحاوية</span>
+        </div>
+        <button id="cancelAddModeBtn" class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-2.5 py-1 rounded-lg transition">إلغاء</button>
+      </div>
+
+      <!-- أزرار التحكم العائمة فوق الخريطة -->
+      <div class="absolute bottom-5 left-3 sm:left-4 z-[400] flex flex-col gap-2">
+        <!-- تبديل الخريطة (شوارع / قمر صناعي) -->
+        <button id="toggleLayerBtn" title="تبديل نوع الخريطة" class="w-11 h-11 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 shadow-lg border border-slate-200 flex items-center justify-center transition active:scale-95">
+          <i id="layerIcon" class="fa-solid fa-satellite text-lg text-muni-700"></i>
+        </button>
+        <!-- العودة لمركز قناريت -->
+        <button id="centerMapBtn" title="العودة إلى مركز بلدة قناريت" class="w-11 h-11 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 shadow-lg border border-slate-200 flex items-center justify-center transition active:scale-95">
+          <i class="fa-solid fa-compass text-lg text-muni-700"></i>
+        </button>
+        <!-- إظهار جميع الحاويات -->
+        <button id="fitBoundsBtn" title="عرض جميع الحاويات على الشاشة" class="w-11 h-11 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 shadow-lg border border-slate-200 flex items-center justify-center transition active:scale-95">
+          <i class="fa-solid fa-expand text-lg text-muni-700"></i>
+        </button>
+      </div>
+
+      <!-- مفتاح الألوان (Legend) -->
+      <div class="hidden sm:flex absolute bottom-5 right-4 z-[400] bg-white/95 backdrop-blur-sm border border-slate-200 rounded-2xl shadow-lg px-3.5 py-2 items-center gap-4 text-xs font-semibold text-slate-700">
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+          <span>ممتازة</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-amber-500"></span>
+          <span>بحاجة لصيانة</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+          <span>ممتلئة</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="w-3 h-3 rounded-full bg-slate-500"></span>
+          <span>خارج الخدمة</span>
+        </div>
+      </div>
+
+      <!-- زر عائم سريع لفتح القائمة على الهاتف -->
+      <button id="mobileListFab" class="lg:hidden absolute bottom-5 right-3 z-[400] flex items-center gap-2 bg-muni-800 hover:bg-muni-700 text-white font-bold text-xs px-4 py-3 rounded-2xl shadow-xl border border-emerald-400/30 active:scale-95 transition">
+        <i class="fa-solid fa-list-check"></i>
+        <span>القائمة (<span id="fabCount">0</span>)</span>
+      </button>
+    </main>
+  </div>
+
+  <!-- نافذة إضافة / تعديل حاوية (Modal) -->
+  <div id="containerModal" class="hidden fixed inset-0 z-[1000] bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-muni-900 text-white px-5 py-4 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 flex items-center justify-center">
+            <i class="fa-solid fa-dumpster text-emerald-300"></i>
+          </div>
+          <div>
+            <h2 id="modalTitle" class="font-bold text-base">إضافة حاوية جديدة</h2>
+            <p id="modalCoords" class="text-[11px] text-emerald-200 font-mono" dir="ltr">0.00000, 0.00000</p>
+          </div>
+        </div>
+        <button id="closeModalBtn" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center transition">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="containerForm" class="p-5 space-y-4 overflow-y-auto nice-scroll">
+        <input type="hidden" id="docIdInput" />
+        <input type="hidden" id="latInput" />
+        <input type="hidden" id="lngInput" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">رقم / رمز الحاوية *</label>
+            <input id="codeInput" type="text" required placeholder="مثال: QN-001" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم الحي / المنطقة *</label>
+            <input id="zoneInput" list="zonesDatalist" required placeholder="اختر أو اكتب اسم الحي..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600" />
+            <datalist id="zonesDatalist">
+              <option value="وسط البلدة"></option>
+              <option value="حي الساحة"></option>
+              <option value="الطريق العام"></option>
+              <option value="الحي الشرقي"></option>
+              <option value="الحي الغربي"></option>
+              <option value="الحي الشمالي"></option>
+              <option value="الحي الجنوبي"></option>
+            </datalist>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">الشارع أو نقطة دالة *</label>
+          <input id="streetInput" type="text" required placeholder="مثال: قرب المسجد، أمام محطة الوقود..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">النوع / الحجم</label>
+            <select id="typeInput" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600">
+              <option value="معدنية">معدنية</option>
+              <option value="بلاستيكية">بلاستيكية</option>
+              <option value="جديدة">جديدة</option>
+              <option value="معادة تأهيل">معادة تأهيل</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">الحالة الحالية</label>
+            <select id="statusInput" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600">
+              <option value="ممتازة">ممتازة (أخضر)</option>
+              <option value="بحاجة لصيانة">بحاجة لصيانة (برتقالي)</option>
+              <option value="ممتلئة">ممتلئة (أحمر)</option>
+              <option value="خارج الخدمة">خارج الخدمة (رمادي)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">ملاحظات إضافية</label>
+          <textarea id="notesInput" rows="2" placeholder="أي ملاحظة عن الموقع أو العطل أو الحاجة للتفريغ..." class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-muni-600/30 focus:border-muni-600 resize-none"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+          <button type="button" id="cancelModalBtn" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">إلغاء</button>
+          <button type="submit" id="saveContainerBtn" class="px-6 py-2.5 rounded-xl bg-muni-700 hover:bg-muni-800 text-white font-bold text-sm shadow-md transition flex items-center gap-2">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>حفظ في السحابة</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- نافذة تأكيد الحذف -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-[1100] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
+        <i class="fa-solid fa-trash-can text-2xl"></i>
+      </div>
+      <h3 class="font-bold text-lg text-slate-800">حذف الحاوية؟</h3>
+      <p id="deleteModalText" class="text-sm text-slate-500 mt-1.5">هل أنت متأكد من حذف هذه الحاوية من الخريطة؟ لا يمكن التراجع عن هذا الإجراء.</p>
+      <div class="flex items-center justify-center gap-2.5 mt-5">
+        <button id="cancelDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm transition">إلغاء</button>
+        <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow transition">نعم، احذف</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- إشعار عائم (Toast) -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[1200] px-4 py-2.5 rounded-2xl shadow-xl text-sm font-bold text-white flex items-center gap-2 toast-anim">
+    <i id="toastIcon" class="fa-solid fa-circle-check"></i>
+    <span id="toastMsg">تمت العملية بنجاح</span>
+  </div>
+
+  <!-- المنطق البرمجي + Firebase Firestore -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // الإعدادات الافتراضية لمركز بلدية قناريت (لبنان - قضاء صيدا)
+    const DEFAULT_CENTER = [33.493, 35.398];
+    const DEFAULT_ZOOM = 15;
+
+    const DEFAULT_ZONES = [
+      "وسط البلدة",
+      "حي الساحة",
+      "الطريق العام",
+      "الحي الشرقي",
+      "الحي الغربي",
+      "الحي الشمالي",
+      "الحي الجنوبي"
+    ];
+
+    // الحالة العامة للتطبيق
+    let map;
+    let streetLayer;
+    let satelliteLayer;
+    let isSatellite = false;
+    let isAddingMode = false;
+    let markersMap = new Map();
+    let allContainers = [];
+    let pendingDeleteId = null;
+
+    // متغيرات Firebase
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+    // دوال مساعدة للواجهة
+    function showToast(message, type = 'success') {
+      const toast = document.getElementById('toast');
+      const icon = document.getElementById('toastIcon');
+      const msg = document.getElementById('toastMsg');
+      msg.textContent = message;
+
+      toast.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[1200] px-4 py-2.5 rounded-2xl shadow-xl text-sm font-bold text-white flex items-center gap-2 toast-anim';
+      if (type === 'success') {
+        toast.classList.add('bg-emerald-600');
+        icon.className = 'fa-solid fa-circle-check';
+      } else if (type === 'error') {
+        toast.classList.add('bg-rose-600');
+        icon.className = 'fa-solid fa-circle-exclamation';
+      } else {
+        toast.classList.add('bg-muni-800');
+        icon.className = 'fa-solid fa-circle-info';
+      }
+      toast.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    function setSyncStatus(state, text) {
+      const dot = document.getElementById('syncDot');
+      const label = document.getElementById('syncText');
+      label.textContent = text;
+      dot.className = 'w-2.5 h-2.5 rounded-full ';
+      if (state === 'online') {
+        dot.className += 'bg-emerald-400';
+      } else if (state === 'saving') {
+        dot.className += 'bg-amber-400 animate-pulse';
+      } else {
+        dot.className += 'bg-rose-400';
+      }
+    }
+
+    // تهيئة الخريطة
+    function initMap() {
+      map = L.map('map', {
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        zoomControl: false
+      });
+
+      L.control.zoom({ position: 'topleft' }).addTo(map);
+
+      // طبقة الشوارع (OpenStreetMap)
+      streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      // طبقة الأقمار الصناعية (Esri World Imagery)
+      satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+      });
+
+      // النقر على الخريطة لإضافة حاوية
+      map.on('click', (e) => {
+        if (!isAddingMode) return;
+        const { lat, lng } = e.latlng;
+        toggleAddingMode(false);
+        openAddModal(lat, lng);
+      });
+    }
+
+    // أيقونة مخصصة حسب الحالة
+    function createMarkerIcon(status) {
+      let color = '#10b981'; // ممتازة
+      let iconClass = 'fa-dumpster';
+      if (status === 'بحاجة لصيانة') {
+        color = '#f59e0b';
+        iconClass = 'fa-screwdriver-wrench';
+      } else if (status === 'ممتلئة') {
+        color = '#ef4444';
+        iconClass = 'fa-triangle-exclamation';
+      } else if (status === 'خارج الخدمة') {
+        color = '#64748b';
+        iconClass = 'fa-ban';
+      }
+
+      return L.divIcon({
+        className: 'custom-marker',
+        html: `<div class="marker-pin" style="background-color:${color};"><i class="fa-solid ${iconClass}"></i></div>`,
+        iconSize: [36, 42],
+        iconAnchor: [18, 40],
+        popupAnchor: [0, -38]
+      });
+    }
+
+    function getStatusBadgeClasses(status) {
+      if (status === 'بحاجة لصيانة') return 'bg-amber-100 text-amber-800 border-amber-200';
+      if (status === 'ممتلئة') return 'bg-rose-100 text-rose-800 border-rose-200';
+      if (status === 'خارج الخدمة') return 'bg-slate-200 text-slate-700 border-slate-300';
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    }
+
+    function getStatusHeaderColor(status) {
+      if (status === 'بحاجة لصيانة') return 'bg-amber-500';
+      if (status === 'ممتلئة') return 'bg-rose-600';
+      if (status === 'خارج الخدمة') return 'bg-slate-600';
+      return 'bg-muni-700';
+    }
+
+    // إنشاء محتوى البطاقة المنبثقة (Popup)
+    function buildPopupHtml(c) {
+      const gmapsUrl = `https://www.google.com/maps?q=${c.lat},${c.lng}`;
+      return `
+        <div class="text-right font-cairo">
+          <div class="${getStatusHeaderColor(c.status)} text-white px-3.5 py-2.5 flex items-center justify-between pl-9">
+            <span class="font-extrabold text-sm"><i class="fa-solid fa-dumpster ml-1.5"></i>حاوية ${escapeHtml(c.code || 'بدون رمز')}</span>
+          </div>
+          <div class="p-3.5 space-y-2 text-xs text-slate-700">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-500">الحالة:</span>
+              <span class="px-2 py-0.5 rounded-full border font-bold text-[11px] ${getStatusBadgeClasses(c.status)}">${escapeHtml(c.status)}</span>
+            </div>
+            <div><span class="font-bold text-slate-500">المنطقة:</span> <span class="font-semibold text-slate-800">${escapeHtml(c.zone || '-')}</span></div>
+            <div><span class="font-bold text-slate-500">الشارع / المعلم:</span> <span class="font-semibold text-slate-800">${escapeHtml(c.street || '-')}</span></div>
+            <div><span class="font-bold text-slate-500">النوع:</span> <span class="font-semibold text-slate-800">${escapeHtml(c.type || '-')}</span></div>
+            ${c.notes ? `<div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-600"><span class="font-bold">ملاحظة:</span> ${escapeHtml(c.notes)}</div>` : ''}
+            <div class="text-[10px] text-slate-400 font-mono text-left pt-1" dir="ltr">${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}</div>
+
+            <div class="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100">
+              <button onclick="window.editContainer('${c.id}')" class="bg-muni-50 hover:bg-muni-100 text-muni-800 font-bold py-1.5 rounded-lg transition flex items-center justify-center gap-1">
+                <i class="fa-solid fa-pen"></i> تعديل
+              </button>
+              <a href="${gmapsUrl}" target="_blank" rel="noopener" class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-1.5 rounded-lg transition flex items-center justify-center gap-1">
+                <i class="fa-solid fa-diamond-turn-right"></i> جوجل
+              </a>
+              <button onclick="window.askDeleteContainer('${c.id}', '${escapeHtml(c.code || '')}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-1.5 rounded-lg transition flex items-center justify-center gap-1">
+                <i class="fa-solid fa-trash"></i> حذف
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // تحديث الخريطة والقائمة والإحصائيات
+    function renderAll() {
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
+      const zoneF = document.getElementById('zoneFilter').value;
+      const statusF = document.getElementById('statusFilter').value;
+
+      // تحديث KPI من كافة البيانات
+      const total = allContainers.length;
+      const good = allContainers.filter(c => c.status === 'ممتازة').length;
+      const maint = allContainers.filter(c => c.status === 'بحاجة لصيانة').length;
+      const full = allContainers.filter(c => c.status === 'ممتلئة').length;
+
+      document.getElementById('kpiTotal').textContent = total;
+      document.getElementById('kpiGood').textContent = good;
+      document.getElementById('kpiMaint').textContent = maint;
+      document.getElementById('kpiFull').textContent = full;
+      document.getElementById('fabCount').textContent = total;
+
+      // تصفية البيانات
+      const filtered = allContainers.filter(c => {
+        const matchZone = (zoneF === 'ALL') || (c.zone === zoneF);
+        const matchStatus = (statusF === 'ALL') || (c.status === statusF);
+        const matchSearch = !search ||
+          (c.code || '').toLowerCase().includes(search) ||
+          (c.street || '').toLowerCase().includes(search) ||
+          (c.zone || '').toLowerCase().includes(search) ||
+          (c.notes || '').toLowerCase().includes(search);
+        return matchZone && matchStatus && matchSearch;
+      });
+
+      document.getElementById('filteredCount').textContent = `${filtered.length} نتيجة`;
+
+      // تحديث الدبابيس على الخريطة
+      markersMap.forEach(marker => map.removeLayer(marker));
+      markersMap.clear();
+
+      filtered.forEach(c => {
+        if (typeof c.lat !== 'number' || typeof c.lng !== 'number') return;
+        const marker = L.marker([c.lat, c.lng], { icon: createMarkerIcon(c.status) })
+          .addTo(map)
+          .bindPopup(buildPopupHtml(c));
+        markersMap.set(c.id, marker);
+      });
+
+      // تحديث القائمة الجانبية
+      const listEl = document.getElementById('containersList');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-10 px-4 text-slate-400">
+            <i class="fa-solid fa-map-location-dot text-3xl mb-2 text-slate-300"></i>
+            <p class="text-sm font-bold text-slate-600">لا توجد حاويات مطابقة</p>
+            <p class="text-xs mt-1">اضغط على زر "موقعي GPS" أو "إضافة على الخريطة" لبدء التوزيع.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(c => `
+        <div onclick="window.focusContainer('${c.id}')" class="bg-white rounded-2xl p-3 border border-slate-200 hover:border-muni-600/50 hover:shadow-md transition cursor-pointer group">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl ${getStatusHeaderColor(c.status)} text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-dumpster text-xs"></i>
+              </div>
+              <div>
+                <div class="font-bold text-sm text-slate-800 group-hover:text-muni-800 transition">${escapeHtml(c.code || 'حاوية')}</div>
+                <div class="text-[11px] font-semibold text-slate-500">${escapeHtml(c.zone || 'غير محدد')}</div>
+              </div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${getStatusBadgeClasses(c.status)}">${escapeHtml(c.status)}</span>
+          </div>
+          <div class="mt-2 text-xs text-slate-600 flex items-center gap-1.5">
+            <i class="fa-solid fa-road text-slate-400 text-[11px]"></i>
+            <span class="truncate">${escapeHtml(c.street || 'بدون وصف شارع')}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // اقتراح رمز تلقائي للحاوية التالية
+    function suggestNextCode() {
+      const nextNum = String(allContainers.length + 1).padStart(3, '0');
+      return `QN-${nextNum}`;
+    }
+
+    // فتح نافذة الإضافة
+    function openAddModal(lat, lng) {
+      document.getElementById('modalTitle').textContent = 'إضافة حاوية جديدة';
+      document.getElementById('docIdInput').value = '';
+      document.getElementById('latInput').value = lat;
+      document.getElementById('lngInput').value = lng;
+      document.getElementById('modalCoords').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      document.getElementById('codeInput').value = suggestNextCode();
+      document.getElementById('zoneInput').value = 'وسط البلدة';
+      document.getElementById('streetInput').value = '';
+      document.getElementById('typeInput').value = 'معدنية';
+      document.getElementById('statusInput').value = 'ممتازة';
+      document.getElementById('notesInput').value = '';
+      document.getElementById('containerModal').classList.remove('hidden');
+    }
+
+    // فتح نافذة التعديل
+    window.editContainer = function(id) {
+      const c = allContainers.find(item => item.id === id);
+      if (!c) return;
+      document.getElementById('modalTitle').textContent = `تعديل الحاوية ${c.code || ''}`;
+      document.getElementById('docIdInput').value = c.id;
+      document.getElementById('latInput').value = c.lat;
+      document.getElementById('lngInput').value = c.lng;
+      document.getElementById('modalCoords').textContent = `${Number(c.lat).toFixed(5)}, ${Number(c.lng).toFixed(5)}`;
+      document.getElementById('codeInput').value = c.code || '';
+      document.getElementById('zoneInput').value = c.zone || '';
+      document.getElementById('streetInput').value = c.street || '';
+      document.getElementById('typeInput').value = c.type || 'معدنية';
+      document.getElementById('statusInput').value = c.status || 'ممتازة';
+      document.getElementById('notesInput').value = c.notes || '';
+      document.getElementById('containerModal').classList.remove('hidden');
+    };
+
+    // دوال التحكم بالقائمة الجانبية على الهاتف
+    function openSidebarMobile() {
+      document.getElementById('sidebar').classList.remove('translate-x-full');
+      document.getElementById('sidebarOverlay').classList.remove('hidden');
+    }
+
+    function closeSidebarMobile() {
+      document.getElementById('sidebar').classList.add('translate-x-full');
+      document.getElementById('sidebarOverlay').classList.add('hidden');
+    }
+
+    // تفعيل أو إلغاء وضع الإضافة بالنقر على الخريطة
+    function toggleAddingMode(enable) {
+      isAddingMode = enable;
+      const banner = document.getElementById('addModeBanner');
+      const btn = document.getElementById('mapAddModeBtn');
+      if (isAddingMode) {
+        document.body.classList.add('adding-mode');
+        banner.classList.remove('hidden');
+        btn.classList.add('bg-emerald-500', 'text-muni-900');
+        btn.classList.remove('bg-white/10', 'text-white');
+        closeSidebarMobile();
+      } else {
+        document.body.classList.remove('adding-mode');
+        banner.classList.add('hidden');
+        btn.classList.remove('bg-emerald-500', 'text-muni-900');
+        btn.classList.add('bg-white/10', 'text-white');
+      }
+    }
+
+    // التركيز على حاوية عند النقر عليها في القائمة
+    window.focusContainer = function(id) {
+      const c = allContainers.find(item => item.id === id);
+      if (!c) return;
+      map.flyTo([c.lat, c.lng], 18, { duration: 0.8 });
+      const marker = markersMap.get(id);
+      if (marker) {
+        setTimeout(() => marker.openPopup(), 850);
+      }
+      closeSidebarMobile();
+    };
+
+    // فتح نافذة تأكيد حذف الحاوية
+    window.askDeleteContainer = function(id, code) {
+      pendingDeleteId = id;
+      const text = code
+        ? `هل أنت متأكد من حذف الحاوية "${code}" من الخريطة؟ لا يمكن التراجع عن هذا الإجراء.`
+        : 'هل أنت متأكد من حذف هذه الحاوية من الخريطة؟ لا يمكن التراجع عن هذا الإجراء.';
+      document.getElementById('deleteModalText').textContent = text;
+      document.getElementById('deleteModal').classList.remove('hidden');
+    };
+
+    // تعبئة قائمة تصفية المناطق (مع دمج المناطق المضافة يدوياً)
+    function populateZoneFilter() {
+      const sel = document.getElementById('zoneFilter');
+      const currentVal = sel.value || 'ALL';
+      const customZones = allContainers.map(c => (c.zone || '').trim()).filter(Boolean);
+      const uniqueZones = Array.from(new Set([...DEFAULT_ZONES, ...customZones]));
+
+      sel.innerHTML = '<option value="ALL">جميع الأحياء/المناطق</option>';
+      uniqueZones.forEach(z => {
+        const opt = document.createElement('option');
+        opt.value = z;
+        opt.textContent = z;
+        sel.appendChild(opt);
+      });
+      sel.value = uniqueZones.includes(currentVal) ? currentVal : 'ALL';
+    }
+
+    // تصدير البيانات كملف CSV متوافق مع Excel باللغة العربية
+    function exportToCSV() {
+      if (allContainers.length === 0) {
+        showToast('لا توجد بيانات حاويات لتصديرها حالياً', 'info');
+        return;
+      }
+      const headers = ['رمز الحاوية', 'الحي / المنطقة', 'الشارع / نقطة دالة', 'النوع / الحجم', 'الحالة', 'ملاحظات', 'خط العرض', 'خط الطول'];
+      const rows = allContainers.map(c => [
+        c.code || '',
+        c.zone || '',
+        c.street || '',
+        c.type || '',
+        c.status || '',
+        c.notes || '',
+        c.lat ?? '',
+        c.lng ?? ''
+      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `حاويات_بلدية_قناريت_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showToast('تم تصدير ملف CSV لسجلات البلدية بنجاح');
+    }
+
+    // ربط الأحداث
+    function bindEvents() {
+      document.getElementById('exportCsvBtn').addEventListener('click', exportToCSV);
+      document.getElementById('exportCsvMobileBtn').addEventListener('click', exportToCSV);
+      document.getElementById('toggleSidebarBtn').addEventListener('click', openSidebarMobile);
+      document.getElementById('mobileListFab').addEventListener('click', openSidebarMobile);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeSidebarMobile);
+      document.getElementById('sidebarOverlay').addEventListener('click', closeSidebarMobile);
+
+      document.getElementById('mapAddModeBtn').addEventListener('click', () => toggleAddingMode(!isAddingMode));
+      document.getElementById('cancelAddModeBtn').addEventListener('click', () => toggleAddingMode(false));
+
+      document.getElementById('closeModalBtn').addEventListener('click', () => document.getElementById('containerModal').classList.add('hidden'));
+      document.getElementById('cancelModalBtn').addEventListener('click', () => document.getElementById('containerModal').classList.add('hidden'));
+
+      document.getElementById('cancelDeleteBtn').addEventListener('click', () => {
+        pendingDeleteId = null;
+        document.getElementById('deleteModal').classList.add('hidden');
+      });
+
+      document.getElementById('confirmDeleteBtn').addEventListener('click', async () => {
+        if (!pendingDeleteId || !currentUser || !db) return;
+        try {
+          setSyncStatus('saving', 'جاري الحذف...');
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'containers', pendingDeleteId));
+          showToast('تم حذف الحاوية من الخريطة', 'info');
+          setSyncStatus('online', 'متصل بالسحابة');
+        } catch (err) {
+          console.error(err);
+          showToast('تعذر حذف الحاوية، حاول مجدداً', 'error');
+          setSyncStatus('offline', 'خطأ في المزامنة');
+        } finally {
+          pendingDeleteId = null;
+          document.getElementById('deleteModal').classList.add('hidden');
+        }
+      });
+
+      // زر GPS لتحديد موقع المستخدم وإضافة حاوية
+      document.getElementById('gpsAddBtn').addEventListener('click', () => {
+        if (!navigator.geolocation) {
+          showToast('متصفحك لا يدعم تحديد الموقع GPS', 'error');
+          return;
+        }
+        showToast('جاري تحديد موقعك بدقة عبر GPS...', 'info');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            map.flyTo([latitude, longitude], 17, { duration: 1 });
+            openAddModal(latitude, longitude);
+          },
+          () => {
+            showToast('تعذر الوصول للموقع. تأكد من تفعيل GPS في هاتفك.', 'error');
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
+      });
+
+      // تبديل نوع الخريطة
+      document.getElementById('toggleLayerBtn').addEventListener('click', () => {
+        isSatellite = !isSatellite;
+        const icon = document.getElementById('layerIcon');
+        if (isSatellite) {
+          map.removeLayer(streetLayer);
+          satelliteLayer.addTo(map);
+          icon.className = 'fa-solid fa-map text-lg text-muni-700';
+          showToast('تم التحويل إلى صور الأقمار الصناعية', 'info');
+        } else {
+          map.removeLayer(satelliteLayer);
+          streetLayer.addTo(map);
+          icon.className = 'fa-solid fa-satellite text-lg text-muni-700';
+          showToast('تم التحويل إلى خريطة الشوارع', 'info');
+        }
+      });
+
+      document.getElementById('centerMapBtn').addEventListener('click', () => {
+        map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.8 });
+      });
+
+      document.getElementById('fitBoundsBtn').addEventListener('click', () => {
+        const markers = Array.from(markersMap.values());
+        if (markers.length === 0) {
+          showToast('لا توجد حاويات مسجلة بعد', 'info');
+          return;
+        }
+        const group = L.featureGroup(markers);
+        map.fitBounds(group.getBounds().pad(0.2));
+      });
+
+      // البحث والتصفية الفورية
+      document.getElementById('searchInput').addEventListener('input', renderAll);
+      document.getElementById('zoneFilter').addEventListener('change', renderAll);
+      document.getElementById('statusFilter').addEventListener('change', renderAll);
+
+      // حفظ أو تحديث حاوية
+      document.getElementById('containerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!currentUser || !db) {
+          showToast('انتظر قليلاً حتى يتم الاتصال بالسحابة', 'error');
+          return;
+        }
+
+        const docId = document.getElementById('docIdInput').value;
+        const payload = {
+          code: document.getElementById('codeInput').value.trim(),
+          zone: document.getElementById('zoneInput').value,
+          street: document.getElementById('streetInput').value.trim(),
+          type: document.getElementById('typeInput').value,
+          status: document.getElementById('statusInput').value,
+          notes: document.getElementById('notesInput').value.trim(),
+          lat: parseFloat(document.getElementById('latInput').value),
+          lng: parseFloat(document.getElementById('lngInput').value),
+          updatedAt: serverTimestamp()
+        };
+
+        const btn = document.getElementById('saveContainerBtn');
+        btn.disabled = true;
+        setSyncStatus('saving', 'جاري الحفظ...');
+
+        try {
+          const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'containers');
+          if (docId) {
+            await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'containers', docId), payload);
+            showToast('تم تحديث بيانات الحاوية بنجاح');
+          } else {
+            payload.createdAt = serverTimestamp();
+            await addDoc(colRef, payload);
+            showToast('تمت إضافة الحاوية وحفظها في السحابة');
+          }
+          document.getElementById('containerModal').classList.add('hidden');
+          setSyncStatus('online', 'متصل بالسحابة');
+        } catch (err) {
+          console.error(err);
+          showToast('حدث خطأ أثناء الحفظ، حاول مرة أخرى', 'error');
+          setSyncStatus('offline', 'خطأ في الحفظ');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    // تهيئة Firebase والاستماع للبيانات لحظياً
+    async function initFirebase() {
+      try {
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) return;
+        setSyncStatus('online', 'متصل بالسحابة');
+
+        const containersRef = collection(db, 'artifacts', appId, 'public', 'data', 'containers');
+        onSnapshot(
+          containersRef,
+          (snapshot) => {
+            allContainers = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            allContainers.sort((a, b) => (a.code || '').localeCompare(b.code || '', 'ar'));
+            populateZoneFilter();
+            renderAll();
+          },
+          (error) => {
+            console.error('Firestore listener error:', error);
+            setSyncStatus('offline', 'تعذر المزامنة');
+            showToast('تعذر الاتصال بقاعدة البيانات السحابية', 'error');
+          }
+        );
+      } catch (err) {
+        console.error('Firebase init error:', err);
+        setSyncStatus('offline', 'غير متصل');
+        document.getElementById('containersList').innerHTML = `
+          <div class="text-center py-8 text-rose-500 text-sm">
+            <i class="fa-solid fa-wifi text-2xl mb-2"></i>
+            <p>تعذر الاتصال بالخادم السحابي.</p>
+          </div>
+        `;
+      }
+    }
+
+    // تشغيل التطبيق
+    window.addEventListener('DOMContentLoaded', () => {
+      populateZoneFilter();
+      initMap();
+      bindEvents();
+      initFirebase();
+    });
+  </script>
+</body>
+</html>
